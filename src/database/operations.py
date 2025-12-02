@@ -4,14 +4,14 @@ Provides high-level operations for common database interactions.
 """
 
 import sqlite3
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Set
 from datetime import datetime
 from pathlib import Path
 import json
 import logging
 
 from .connection import get_db_connection, execute_query, execute_many
-from ..config import settings
+from .. config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -370,6 +370,52 @@ def check_duplicate_order(channel: str, order_id: str, year: int) -> bool:
     
     results = execute_query(query, (channel, order_id))
     return len(results) > 0
+
+
+def check_existing_orders(channel: str, order_ids: List[str], year: int) -> Set[str]:
+    """
+    Check which order IDs already exist in the database.
+    Optimized for batch checking.
+    
+    Args:
+        channel: Platform channel name
+        order_ids: List of Order IDs to check
+        year: Year to check
+    
+    Returns:
+        Set of order_ids that already exist
+    """
+    if not order_ids:
+        return set()
+    
+    table_name = f"master_sales_{year}"
+    existing_ids = set()
+    
+    # Process in chunks to avoid SQLite limit on variables
+    chunk_size = 900  # SQLite default limit is usually 999
+    
+    for i in range(0, len(order_ids), chunk_size):
+        chunk = order_ids[i:i + chunk_size]
+        placeholders = ','.join(['?' for _ in chunk])
+        
+        query = f"""
+        SELECT order_id FROM {table_name}
+        WHERE channel = ? AND order_id IN ({placeholders})
+        """
+        
+        params = [channel] + chunk
+        
+        try:
+            results = execute_query(query, tuple(params))
+            existing_ids.update(row['order_id'] for row in results)
+        except Exception as e:
+            logger.error(f"Error checking duplicates batch: {e}")
+            # Fallback to individual checks if batch fails
+            for order_id in chunk:
+                if check_duplicate_order(channel, order_id, year):
+                    existing_ids.add(order_id)
+                    
+    return existing_ids
 
 
 # ==================== LOCATION OPERATIONS ====================

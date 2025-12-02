@@ -29,7 +29,9 @@ class OtterParser(BaseParser):
         'Uber Eats',
         'Grubhub',
         'EZ Cater',
-        'chonow'
+        'chonow',
+        'google-ordering',
+        'caviar'
     ]
     
     def get_platform_name(self) -> str:

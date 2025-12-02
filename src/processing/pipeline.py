@@ -72,6 +72,20 @@ class SimplePipeline:
             records = parser.parse_file(file_path)
             stats['records_read'] = len(records)
             
+            # Pre-load duplicates for this batch to avoid N+1 DB queries
+            # Group order IDs by channel
+            orders_by_channel = {}
+            for record in records:
+                if 'order_id' in record and 'channel' in record:
+                    channel = record['channel']
+                    if channel not in orders_by_channel:
+                        orders_by_channel[channel] = []
+                    orders_by_channel[channel].append(record['order_id'])
+            
+            # Load duplicates for each channel
+            for channel, order_ids in orders_by_channel.items():
+                self.deduplicator.load_db_duplicates(channel, order_ids, year)
+            
             # Accumulate valid records for batch insert
             valid_records_master = []
             valid_records_otter = []
@@ -130,11 +144,12 @@ class SimplePipeline:
                     )
                     continue
                 
-                # Check for duplicates
+                # Check for duplicates (using cache only)
                 if self.deduplicator.is_duplicate(
                     record['channel'],
                     record['order_id'],
-                    year
+                    year,
+                    check_db=False  # Disable per-row DB check
                 ):
                     stats['records_rejected'] += 1
                     log_import_error(

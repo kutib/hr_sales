@@ -23,7 +23,7 @@ class GrubHubParser(BaseParser):
             'order_channel',
             'order_number',
             'transaction_date',
-            'transaction_time',
+            'transaction_time_local',
             'subtotal',
             'fulfillment_type',
             'subtotal_sales_tax',
